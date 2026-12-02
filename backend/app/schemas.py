@@ -73,6 +73,22 @@ class FoodEntryUpdate(BaseModel):
     fat_g: float | None = Field(default=None, ge=0)
 
 
+class RefineMealIn(BaseModel):
+    """Corrección con IA de una estimación existente (antes o después de guardarla)."""
+
+    instruction: str = Field(min_length=1)
+    items: list[FoodItemIn] = Field(min_length=1)
+    meal_type: MealType | None = None
+    raw_input: str | None = None
+
+
+class FoodEntryReplace(BaseModel):
+    """Sustituye un registro guardado por uno o varios (la IA puede dividir un platillo)."""
+
+    meal_type: MealType
+    items: list[FoodItemIn] = Field(min_length=1)
+
+
 class FoodEntryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

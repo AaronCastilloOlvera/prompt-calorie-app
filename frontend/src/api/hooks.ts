@@ -10,8 +10,11 @@ import type {
   ExerciseSetsCreate,
   FoodEntriesCreate,
   FoodEntry,
+  FoodEntryReplace,
+  MealType,
   ParsedMeal,
   ParsedWorkout,
+  RefineMealIn,
   WeekDay,
 } from "./types";
 
@@ -35,6 +38,32 @@ export function useCreateFoodEntries() {
   return useMutation({
     mutationFn: (body: FoodEntriesCreate) => postJson<FoodEntry[]>("/food-entries", body),
     onSuccess: (_, body) => qc.invalidateQueries({ queryKey: ["day", body.local_date] }),
+  });
+}
+
+export function useRefineMeal() {
+  return useMutation({
+    mutationFn: (body: RefineMealIn) => postJson<ParsedMeal>("/parse/meal/refine", body),
+  });
+}
+
+/** Sustituye un alimento guardado por uno o varios (edición manual o corrección con IA). */
+export function useReplaceFoodEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: FoodEntryReplace }) =>
+      postJson<FoodEntry[]>(`/food-entries/${id}/replace`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["day"] }),
+  });
+}
+
+/** Mueve todos los alimentos de una comida a otro tipo (ej. de Desayuno a Comida). */
+export function useMoveMeal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, meal_type }: { ids: number[]; meal_type: MealType }) =>
+      Promise.all(ids.map((id) => postJson<FoodEntry>(`/food-entries/${id}`, { meal_type }, "PATCH"))),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["day"] }),
   });
 }
 

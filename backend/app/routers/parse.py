@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import ExerciseSet
-from app.schemas import ParsedMeal, ParsedWorkout, WorkoutText
+from app.schemas import ParsedMeal, ParsedWorkout, RefineMealIn, WorkoutText
 from app.services import ai_parser
 
 router = APIRouter(prefix="/parse", tags=["parse"])
@@ -34,6 +34,15 @@ def parse_meal(
 
     try:
         return ai_parser.parse_meal(text, image_bytes, image.content_type if image else None)
+    except ai_parser.AIParseError as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@router.post("/meal/refine", response_model=ParsedMeal)
+def refine_meal(body: RefineMealIn) -> ParsedMeal:
+    """Recalcula una estimación (aún sin guardar o ya guardada) aplicando una corrección en texto."""
+    try:
+        return ai_parser.refine_meal(body.items, body.instruction.strip(), body.meal_type, body.raw_input)
     except ai_parser.AIParseError as e:
         raise HTTPException(502, str(e)) from e
 

@@ -30,6 +30,15 @@ export type FoodEntriesCreate = {
   items: FoodItemIn[];
 };
 
+export type RefineMealIn = {
+  instruction: string;
+  items: FoodItemIn[];
+  meal_type: MealType | null;
+  raw_input: string | null;
+};
+
+export type FoodEntryReplace = { meal_type: MealType; items: FoodItemIn[] };
+
 export type FoodEntry = FoodItemIn & {
   id: number;
   local_date: string;

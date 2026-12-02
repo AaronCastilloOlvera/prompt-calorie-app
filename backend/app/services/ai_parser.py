@@ -9,6 +9,7 @@ instrucción explícita en el system prompt. Si Claude no llama la herramienta, 
 """
 
 import base64
+import json
 from functools import lru_cache
 from typing import Any
 
@@ -16,7 +17,7 @@ import anthropic
 from pydantic import BaseModel, ValidationError
 
 from app.config import get_settings
-from app.schemas import ParsedMeal, ParsedWorkout
+from app.schemas import FoodItemIn, ParsedMeal, ParsedWorkout
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 
@@ -156,6 +157,35 @@ def parse_meal(text: str | None, image: bytes | None, image_media_type: str | No
     content.append({"type": "text", "text": text or "Estima los alimentos que ves en la foto."})
 
     return _call_tool(MEAL_SYSTEM_PROMPT, content, REGISTER_MEAL_TOOL, ParsedMeal)
+
+
+REFINE_MEAL_INSTRUCTIONS = """\
+Ahora estás corrigiendo una estimación que ya existe. Recibes lo que el usuario escribió \
+originalmente (si lo hay), la estimación actual en JSON y la corrección del usuario.
+- Aplica la corrección y recalcula todo lo que cambie: gramos, kcal, macros y el desglose en \
+`portion_description`.
+- Los items que la corrección no toca se devuelven igual, con los mismos valores.
+- Puedes dividir, unir, agregar o quitar items si la corrección lo pide.
+- `meal_type`: devuélvelo solo si la corrección indica explícitamente otro tipo de comida \
+("era la comida", "fue cena"); si no, null.
+- En `notes` explica en una o dos frases qué cambiaste.\
+"""
+
+
+def refine_meal(
+    items: list[FoodItemIn], instruction: str, meal_type: str | None, raw_input: str | None
+) -> ParsedMeal:
+    parts = []
+    if raw_input:
+        parts.append(f"Lo que el usuario escribió originalmente:\n{raw_input}")
+    if meal_type:
+        parts.append(f"Tipo de comida actual: {meal_type}")
+    current = [i.model_dump() for i in items]
+    parts.append("Estimación actual:\n" + json.dumps(current, ensure_ascii=False, indent=2))
+    parts.append(f"Corrección del usuario:\n{instruction}")
+    content = [{"type": "text", "text": "\n\n".join(parts)}]
+    system = MEAL_SYSTEM_PROMPT + "\n\n" + REFINE_MEAL_INSTRUCTIONS
+    return _call_tool(system, content, REGISTER_MEAL_TOOL, ParsedMeal)
 
 
 # --- Entrenamiento ---

@@ -1,5 +1,9 @@
-import { useDay, useDeleteExerciseSet, useDeleteFoodEntry } from "../api/hooks";
-import { CATEGORY_LABELS, MEAL_LABELS, describeSet, fmt } from "../lib";
+import { useState } from "react";
+
+import { useDay, useDeleteExerciseSet, useMoveMeal } from "../api/hooks";
+import type { FoodEntry, MealType } from "../api/types";
+import { CATEGORY_LABELS, MEAL_LABELS, MEAL_TYPES, describeSet, fmt } from "../lib";
+import FoodEntrySheet from "./FoodEntrySheet";
 
 function Bar({ label, value, target, unit }: { label: string; value: number; target: number; unit: string }) {
   const pct = target > 0 ? Math.min(100, (value / target) * 100) : 0;
@@ -21,7 +25,8 @@ function Bar({ label, value, target, unit }: { label: string; value: number; tar
 
 export default function DaySummary({ date }: { date: string }) {
   const { data, error, isLoading } = useDay(date);
-  const del = useDeleteFoodEntry();
+  const move = useMoveMeal();
+  const [editing, setEditing] = useState<FoodEntry | null>(null);
   const delSet = useDeleteExerciseSet();
 
   if (isLoading) return <p className="text-sm text-gray-500">Cargando…</p>;
@@ -43,36 +48,70 @@ export default function DaySummary({ date }: { date: string }) {
 
       {data.meals.length === 0 && <p className="text-center text-sm text-gray-500">No hay comida registrada este día.</p>}
 
+      {move.error && <p className="text-sm text-red-600">No se pudo mover: {move.error.message}</p>}
+
       {data.meals.map((meal) => (
         <div key={meal.meal_type} className="rounded-xl border border-gray-200 bg-white p-3">
-          <div className="mb-1 flex justify-between">
-            <h3 className="font-semibold">{MEAL_LABELS[meal.meal_type]}</h3>
-            <span className="text-sm text-gray-500">{fmt(meal.totals.kcal)} kcal</span>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            {/* El título es un selector: cambiarlo mueve toda la comida (ej. Desayuno → Comida). */}
+            <label className="relative">
+              <span className="sr-only">Mover esta comida a</span>
+              <select
+                value={meal.meal_type}
+                disabled={move.isPending}
+                onChange={(e) =>
+                  move.mutate({ ids: meal.items.map((i) => i.id), meal_type: e.target.value as MealType })
+                }
+                className="appearance-none rounded-md bg-transparent py-0.5 pr-5 font-semibold hover:bg-gray-100"
+              >
+                {MEAL_TYPES.map((m) => (
+                  <option key={m} value={m}>
+                    {MEAL_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-xs text-gray-400">▾</span>
+            </label>
+            <span className="text-right text-xs text-gray-500">
+              <b className="text-sm text-gray-800">{fmt(meal.totals.kcal)} kcal</b>
+              <br />P {fmt(meal.totals.protein_g)} · C {fmt(meal.totals.carbs_g)} · G {fmt(meal.totals.fat_g)}
+            </span>
           </div>
           <ul className="divide-y divide-gray-100">
             {meal.items.map((item) => (
-              <li key={item.id} className="flex items-center gap-2 py-1.5 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate">{item.name}</p>
-                  <p className="truncate text-xs text-gray-500">
-                    {item.portion_description ?? `${fmt(item.grams)} g`} · P {fmt(item.protein_g)} · C{" "}
-                    {fmt(item.carbs_g)} · G {fmt(item.fat_g)}
-                  </p>
-                </div>
-                <span className="text-gray-700">{fmt(item.kcal)}</span>
+              <li key={item.id}>
                 <button
-                  onClick={() => confirm(`¿Borrar "${item.name}"?`) && del.mutate(item.id)}
-                  disabled={del.isPending}
-                  className="px-1 text-gray-400 hover:text-red-600"
-                  aria-label={`Borrar ${item.name}`}
+                  onClick={() => setEditing(item)}
+                  className="-mx-1 flex w-[calc(100%+0.5rem)] items-start gap-3 rounded-lg px-1 py-2 text-left hover:bg-gray-50 active:bg-gray-100"
+                  aria-label={`Editar ${item.name}`}
                 >
-                  ✕
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium leading-snug">{item.name}</p>
+                    {item.portion_description && (
+                      <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">{item.portion_description}</p>
+                    )}
+                    <p className="mt-1 flex flex-wrap gap-x-2 text-[11px] text-gray-600">
+                      <span>{fmt(item.grams)} g</span>
+                      <span>P {fmt(item.protein_g)}</span>
+                      <span>C {fmt(item.carbs_g)}</span>
+                      <span>G {fmt(item.fat_g)}</span>
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-semibold">{fmt(item.kcal)}</p>
+                    <p className="text-[10px] text-gray-400">kcal</p>
+                  </div>
+                  <span className="self-center text-gray-300" aria-hidden>
+                    ›
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
         </div>
       ))}
+
+      {editing && <FoodEntrySheet key={editing.id} entry={editing} onClose={() => setEditing(null)} />}
 
       {data.exercises.length > 0 && (
         <div className="rounded-xl border border-gray-200 bg-white p-3">
